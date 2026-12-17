@@ -1,0 +1,8 @@
+scikit-learn
+joblib
+numpy
+pandas
+torch
+transformers>=4.40
+huggingface_hub
+gradio
