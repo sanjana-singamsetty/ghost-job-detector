@@ -9,13 +9,13 @@ import os
 
 import gradio as gr
 
-from ghostjob import GhostJobDetector, HFBackend, SklearnBackend
+from ghostjob import EnsembleBackend, GhostJobDetector, HFBackend, SklearnBackend
 
 MODEL_ID = os.environ.get("MODEL_ID", "")
 backend = None
 if MODEL_ID:
     try:
-        backend = HFBackend(MODEL_ID)
+        backend = EnsembleBackend(HFBackend(MODEL_ID), SklearnBackend(os.path.join(os.path.dirname(__file__), "models", "tfidf_logreg.joblib")))
     except Exception as e:  # noqa: BLE001
         print(f"Could not load {MODEL_ID}: {e}; falling back to TF-IDF model")
 if backend is None:

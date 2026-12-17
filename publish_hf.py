@@ -60,7 +60,8 @@ Multi-label classifier that reads a job post, JD or recruiter message and flags 
 Fine-tuned from [`{base}`](https://huggingface.co/{base}) on [GhostJobs-IN](https://huggingface.co/datasets/{user}/ghostjobs-in) plus real fraudulent posts from EMSCAD.
 Trained on a free Kaggle T4 in {cfg.get('train_seconds', '?')} seconds ({cfg.get('epochs', '?')} epochs, {cfg.get('train_size', '?')} examples).
 
-**Try it:** [Gradio demo](https://huggingface.co/spaces/{user}/ghost-job-detector), which also quotes the exact lines behind every flag.
+**Try it:** [Gradio demo](https://huggingface.co/spaces/{user}/ghost-job-detector), which runs in the browser and quotes the exact lines behind every flag.
+The full Python detector (this transformer + TF-IDF + rules) is in the [GitHub repo](https://github.com/sanjana-singamsetty/ghost-job-detector) and the Kaggle notebook.
 
 ## Usage
 
@@ -73,7 +74,7 @@ clf("Freshers welcome! Minimum 5 years of experience required. Pay ₹1,999 regi
 ## Evaluation
 
 The synthetic test split is **template-disjoint**: every red-flag sentence, company blurb and apply line in it comes from wording never used in training.
-The gold set is 48 posts written by hand, independently of the generator. "Shipped" is what the demo runs: the transformer's score boosted by transparent red-flag rules.
+The gold set is 48 posts written by hand, independently of the generator. "Shipped" is the full detector: the average of this transformer and a TF-IDF model, boosted by transparent red-flag rules.
 
 {results_md(metrics)}
 
@@ -118,8 +119,8 @@ title: Ghost Job Detector
 emoji: 👻
 colorFrom: indigo
 colorTo: red
-sdk: gradio
-app_file: app.py
+sdk: static
+app_file: index.html
 pinned: true
 license: apache-2.0
 short_description: Flags scam, ghost, data-harvesting and inflated job posts
@@ -142,15 +143,13 @@ def build(model_dir, user, base, out="build"):
     d = os.path.join(out, "dataset")
     shutil.copytree(os.path.join(ROOT, "data", "ghostjobs_in"), os.path.join(d, "data"))
     open(os.path.join(d, "README.md"), "w").write(dataset_card(user))
-    # space repo
+    # space repo: static (in-browser) demo, free on Hugging Face without PRO
     s = os.path.join(out, "space")
-    os.makedirs(os.path.join(s, "models"))
-    shutil.copy(os.path.join(ROOT, "app.py"), s)
-    shutil.copytree(os.path.join(ROOT, "ghostjob"), os.path.join(s, "ghostjob"), ignore=shutil.ignore_patterns("__pycache__"))
-    tf = os.path.join(model_dir, "tfidf_logreg.joblib")
-    shutil.copy(tf if os.path.exists(tf) else os.path.join(ROOT, "models", "tfidf_logreg.joblib"), os.path.join(s, "models"))
-    import sklearn
-    open(os.path.join(s, "requirements.txt"), "w").write(f"torch\ntransformers>=4.40\nscikit-learn=={sklearn.__version__}\njoblib\n")
+    os.makedirs(s)
+    for f in ["ghostjob.js", "model.json"]:
+        shutil.copy(os.path.join(ROOT, "web", f), s)
+    html = open(os.path.join(ROOT, "web", "index.html")).read().replace("HF_USER", user)
+    open(os.path.join(s, "index.html"), "w").write(html)
     open(os.path.join(s, "README.md"), "w").write(space_readme(user))
     return m, d, s
 
@@ -178,8 +177,7 @@ def main():
     api.upload_folder(folder_path=m, repo_id=model_id, commit_message="Ghost Job Detector model")
     api.create_repo(data_id, repo_type="dataset", exist_ok=True)
     api.upload_folder(folder_path=d, repo_id=data_id, repo_type="dataset", commit_message="GhostJobs-IN dataset")
-    api.create_repo(space_id, repo_type="space", space_sdk="gradio", exist_ok=True)
-    api.add_space_variable(space_id, "MODEL_ID", model_id)
+    api.create_repo(space_id, repo_type="space", space_sdk="static", exist_ok=True)
     api.upload_folder(folder_path=s, repo_id=space_id, repo_type="space", commit_message="Gradio demo")
     print(f"Model:   https://huggingface.co/{model_id}\nDataset: https://huggingface.co/datasets/{data_id}\nSpace:   https://huggingface.co/spaces/{space_id}")
 

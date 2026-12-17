@@ -40,11 +40,13 @@ for _, r in splits['train'].sample(3, random_state=3).iterrows():
     print({l: r[l] for l in labels}); print(r.text); print('-' * 80)""")
 
 md("""## 2. Fine-tune MuRIL (≈10 min on a T4)
-Falls back to multilingual DistilBERT if MuRIL can't be downloaded.""")
-code("""BASES = ['google/muril-base-cased', 'distilbert-base-multilingual-cased']
-for BASE in BASES:
+Uses a class-balanced loss (`pos_weight`) and a 10% validation split. If the model collapses (validation macro-F1 < 0.5) or can't be downloaded, it automatically falls back to multilingual DistilBERT in full precision.""")
+code("""CANDIDATES = [('google/muril-base-cased', ['--fp16', '--lr', '2e-5', '--epochs', '4']),
+              ('distilbert-base-multilingual-cased', ['--lr', '3e-5', '--epochs', '4'])]
+for BASE, extra in CANDIDATES:
+    shutil.rmtree('models/ghostjob-transformer', ignore_errors=True)
     p = subprocess.Popen([sys.executable, 'train_transformer.py', '--base', BASE, '--emscad', emscad, '--out', 'models/ghostjob-transformer',
-                          '--epochs', '3', '--lr', '3e-5', '--bs', '16', '--max-len', '256'],
+                          '--bs', '16', '--max-len', '256'] + extra,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for line in p.stdout:
         if 'Warning' not in line: print(line, end='')
@@ -60,8 +62,8 @@ for name, res in m.items():
     print(name); display(pd.DataFrame(res).T.round(3))""")
 
 md("## 4. Try it: explanations quote the offending lines")
-code("""from ghostjob import GhostJobDetector, HFBackend
-det = GhostJobDetector(HFBackend('models/ghostjob-transformer'))
+code("""from ghostjob import EnsembleBackend, GhostJobDetector, HFBackend, SklearnBackend
+det = GhostJobDetector(EnsembleBackend(HFBackend('models/ghostjob-transformer'), SklearnBackend('models/ghostjob-transformer/tfidf_logreg.joblib')))
 tests = [
   "Junior Data Analyst (Freshers welcome!) Minimum 5 years of experience in SQL and team management. Salary ₹2.4 LPA. Posted 4 months ago · Reposted.",
   "Aapka selection ho gaya hai! Joining ke liye ₹1,499 registration fees jama karein. Telegram join karo @wfh_india_tasks",
@@ -76,10 +78,12 @@ for t in tests:
         for q, why in f.evidence: print(f'     "{q}"  <- {why}')
     print()""")
 
-md("## 5. Release to Hugging Face (model + dataset + Gradio Space)")
+md("""## 5. Release to Hugging Face (model + dataset + in-browser demo)
+The demo is a free static Space: a compact TF-IDF model and the same red-flag rules, ported to JavaScript (parity with sklearn checked to 1e-4).""")
 code("""from kaggle_secrets import UserSecretsClient
 os.environ['HF_TOKEN'] = UserSecretsClient().get_secret('HF_TOKEN')
 base = m['config']['base']
+!python export_web_model.py --emscad "{emscad}"
 !python publish_hf.py --model-dir models/ghostjob-transformer --base {base}""")
 
 md("""The Space builds in a few minutes. Model card, dataset card and demo all link to each other.

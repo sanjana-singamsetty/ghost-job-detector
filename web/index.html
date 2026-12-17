@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Job Detector</title>
+<meta name="description" content="Paste a job post and see if it's a scam, a ghost job, a data grab or an inflated JD, with the exact lines that gave it away.">
+<style>
+  :root { --bg:#0b1020; --panel:#121a33; --ink:#e8ecf8; --muted:#9aa6c7; --line:#24305a; --accent:#7c5cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif; background:radial-gradient(1200px 600px at 10% -10%,#2a1f6b 0%,transparent 60%),var(--bg); color:var(--ink); }
+  .wrap { max-width:1150px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:34px; margin:0 0 6px; letter-spacing:-.5px; }
+  .sub { color:var(--muted); margin:0 0 22px; font-size:15px; line-height:1.5; max-width:760px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:860px) { .grid { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  textarea { width:100%; min-height:260px; resize:vertical; background:#0b1228; color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:12px; font:14px/1.5 inherit; }
+  button { cursor:pointer; border:0; border-radius:10px; font-weight:600; }
+  .go { background:var(--accent); color:white; padding:12px 18px; font-size:15px; margin-top:10px; width:100%; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .chip { background:#1b2549; color:var(--ink); padding:7px 11px; font-size:13px; font-weight:500; border:1px solid var(--line); }
+  .gauge { border-radius:14px; padding:18px 20px; color:white; }
+  .score { font-size:54px; font-weight:800; line-height:1; }
+  .verdict { font-size:19px; font-weight:650; margin-top:6px; }
+  .bars { margin:14px 0 4px; }
+  .bar { display:grid; grid-template-columns:130px 1fr 44px; gap:8px; align-items:center; font-size:13px; color:var(--muted); margin:6px 0; }
+  .track { height:8px; background:#0b1228; border-radius:99px; overflow:hidden; }
+  .fill { height:100%; border-radius:99px; }
+  .card { background:#0f1730; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-top:12px; }
+  .card h3 { margin:0 0 6px; font-size:16px; }
+  .quote { border-left:3px solid #f59e0b; background:#2a2312; color:#fde7b0; padding:7px 10px; margin:8px 0 2px; border-radius:6px; font-style:italic; font-size:14px; }
+  .reason { color:var(--muted); font-size:13px; margin:2px 0 8px; }
+  .advice { font-size:13px; background:#0f2a22; color:#9be7c4; padding:7px 10px; border-radius:8px; }
+  .green { color:#9be7c4; font-size:14px; margin:3px 0; }
+  .empty { color:var(--muted); font-size:14px; }
+  footer { margin-top:26px; color:var(--muted); font-size:13px; line-height:1.6; }
+  a { color:#b9a8ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>👻 Ghost Job Detector</h1>
+  <p class="sub">Paste any job post, LinkedIn/Naukri JD or WhatsApp recruiter message (English or Hinglish). It flags <b>scams</b>, <b>ghost jobs</b>, <b>resume/data harvesting</b> and <b>inflated JDs</b>, and quotes the exact lines behind every flag. Runs fully in your browser: nothing you paste leaves this page.</p>
+  <div class="grid">
+    <div class="panel">
+      <textarea id="inp" placeholder="Paste the job description or recruiter message here…"></textarea>
+      <button class="go" id="go">Check this job</button>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="panel" id="out"><p class="empty">Loading model…</p></div>
+  </div>
+  <footer>
+    Model: word TF-IDF + logistic regression trained on <a href="https://huggingface.co/datasets/HF_USER/ghostjobs-in">GhostJobs-IN</a> + EMSCAD, combined with 17 transparent red-flag rules.
+    The fine-tuned transformer is at <a href="https://huggingface.co/HF_USER/ghost-job-detector">HF_USER/ghost-job-detector</a>.
+    Code: <a href="https://github.com/sanjana-singamsetty/ghost-job-detector">GitHub</a>.<br>
+    A flag is a reason to verify, not proof of fraud. Asked to pay for a job? Report it at <a href="https://cybercrime.gov.in">cybercrime.gov.in</a> or call <b>1930</b>.
+  </footer>
+</div>
+<script src="ghostjob.js"></script>
+<script>
+const EXAMPLES = {
+  "💸 Airline fee": "Congratulations! You are shortlisted for Ground Staff at a leading airline. Salary ₹38,000 + accommodation. Kindly deposit a refundable ₹2,850 for uniform and training kit to confirm your seat. Contact HR on WhatsApp +91 98XXXXXX21.",
+  "🎈 Fresher, 5 yrs": "Junior Data Analyst (Freshers welcome!)\nRequirements: Minimum 5 years of experience in SQL, Python, Tableau, Spark, Airflow and team management.\nSalary: ₹2.4 LPA fixed.\nPosted 4 months ago · Reposted · 1,200+ applicants.",
+  "🪤 Aadhaar + PAN": "Urgent requirement for Back Office Executive in a reputed MNC. Send your CV with Aadhaar, PAN, 10th & 12th marksheets, current CTC and 2 passport photos to jobsdesk.india@gmail.com. Company name will be disclosed after shortlisting.",
+  "👻 Talent pool": "We're always on the lookout for great engineers! There may not be an opening right now, but join our talent community and we'll reach out when the right role opens. Applications reviewed on a rolling basis.",
+  "🇮🇳 Hinglish": "Aapka selection ho gaya hai! Ghar baithe kamayein ₹50,000 mahina. Joining ke liye ₹1,499 registration fees jama karein. Telegram join karo @wfh_india_tasks",
+  "✅ Genuine": "Backend Engineer (Go), Bengaluru, hybrid. You'll own the ledger service that settles merchant payouts. 3-5 years with Go or Java and Postgres. CTC ₹18-26 LPA. Process: screening call, two technical rounds, team chat. Apply on our careers page. We never charge candidates any fee.",
+};
+const NAMES = { scam: "Scam", ghost: "Ghost job", harvesting: "Data harvesting", inflated: "Inflated JD" };
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const color = r => r >= 70 ? "#dc2626" : r >= 40 ? "#ea580c" : r >= 20 ? "#ca8a04" : "#16a34a";
+let det = null;
+const out = document.getElementById("out"), inp = document.getElementById("inp");
+
+function render() {
+  const text = inp.value;
+  if (!det) return;
+  if (text.trim().length < 20) { out.innerHTML = '<p class="empty">Paste a job post or recruiter message (at least a couple of lines).</p>'; return; }
+  const r = det.analyze(text);
+  let h = `<div class="gauge" style="background:${color(r.risk)}"><div class="score">${r.risk}<span style="font-size:20px">/100</span></div><div class="verdict">${esc(r.verdict)}</div></div>`;
+  h += '<div class="bars">' + GhostJob.LABELS.map(l => {
+    const p = r.probabilities[l];
+    return `<div class="bar"><span>${NAMES[l]}</span><div class="track"><div class="fill" style="width:${(100 * p).toFixed(0)}%;background:${p >= .5 ? "#f97316" : "#4b5b9a"}"></div></div><span>${(100 * p).toFixed(0)}%</span></div>`;
+  }).join("") + "</div>";
+  if (!r.findings.length) h += '<div class="card"><h3>✅ No red flags found</h3><div class="reason">Still verify the company on its official site before sharing documents.</div></div>';
+  for (const f of r.findings) {
+    h += `<div class="card"><h3>${esc(f.title)} · ${Math.round(100 * f.probability)}%</h3>` +
+      f.evidence.map(([q, why]) => `<div class="quote">“${esc(q)}”</div><div class="reason">${esc(why)}</div>`).join("") +
+      `<div class="advice">What to do: ${esc(f.advice)}</div></div>`;
+  }
+  if (r.green.length) h += '<div class="card"><h3>Green flags</h3>' + r.green.map(g => `<div class="green">✔ ${esc(g)}</div>`).join("") + "</div>";
+  out.innerHTML = h;
+}
+const chips = document.getElementById("chips");
+for (const [k, v] of Object.entries(EXAMPLES)) {
+  const b = document.createElement("button"); b.className = "chip"; b.textContent = k;
+  b.onclick = () => { inp.value = v; render(); }; chips.appendChild(b);
+}
+document.getElementById("go").onclick = render;
+fetch("model.json").then(r => r.json()).then(m => {
+  det = new GhostJob.Detector(m);
+  inp.value = EXAMPLES["🎈 Fresher, 5 yrs"]; render();
+}).catch(e => { out.innerHTML = '<p class="empty">Could not load the model: ' + esc(String(e)) + "</p>"; });
+</script>
+</body>
+</html>

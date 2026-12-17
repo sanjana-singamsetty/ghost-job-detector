@@ -2,7 +2,7 @@
 
 **Paste a job post. Find out if it's a scam, a ghost job, a data grab or an inflated JD, with the exact lines that gave it away.**
 
-[🤗 Live demo](https://huggingface.co/spaces/HF_USER/ghost-job-detector) · [🤗 Model](https://huggingface.co/HF_USER/ghost-job-detector) · [🤗 Dataset](https://huggingface.co/datasets/HF_USER/ghostjobs-in) · [Kaggle notebook](KAGGLE_NOTEBOOK_URL)
+[🤗 Live demo (runs in your browser)](https://huggingface.co/spaces/sanjana04/ghost-job-detector) · [🤗 Model](https://huggingface.co/sanjana04/ghost-job-detector) · [🤗 Dataset](https://huggingface.co/datasets/sanjana04/ghostjobs-in) · [Kaggle notebook](KAGGLE_NOTEBOOK_URL)
 
 ---
 
@@ -35,7 +35,7 @@ OUTPUT Risk 75/100 · 🟠 Likely a waste of your application
 
 ```mermaid
 flowchart LR
-    A[Job post / WhatsApp message] --> B[Fine-tuned MuRIL<br/>4 sigmoid heads]
+    A[Job post / WhatsApp message] --> B[Fine-tuned MuRIL + TF-IDF<br/>ensemble, 4 sigmoid heads]
     A --> C[Red-flag rules<br/>quote offending lines]
     B --> D[Hybrid score<br/>noisy-OR]
     C --> D
@@ -45,10 +45,11 @@ flowchart LR
     E --> G
 ```
 
-1. **Model**: [Google MuRIL](https://huggingface.co/google/muril-base-cased) (BERT pre-trained on 17 Indian languages and their romanised forms, so it reads Hinglish), fine-tuned for multi-label classification on a free Kaggle T4 in about 10 minutes. A TF-IDF + logistic regression model ships as a CPU fallback.
+1. **Model**: [Google MuRIL](https://huggingface.co/google/muril-base-cased) (BERT pre-trained on 17 Indian languages and their romanised forms, so it reads Hinglish), fine-tuned for multi-label classification on a free Kaggle T4 with a class-balanced loss, averaged with a TF-IDF + logistic regression model (which is strong on real EMSCAD scams).
 2. **Rules**: 17 transparent red-flag detectors (upfront fee, off-platform chat, ID documents, talent-pool language, fresher-vs-years contradiction, pay mismatch…). Each returns the sentence it matched and a plain-English reason.
-3. **Hybrid score**: `p = 1 − (1 − p_model)·(1 − 0.8·p_rules)`; the risk score is a weighted noisy-OR across labels (scams weigh most).
+3. **Hybrid score**: `p = 1 − (1 − p_model)·(1 − 0.8·p_rules)`; the risk score is a weighted noisy-OR across labels (scams weigh most), with a soft threshold so low-confidence noise doesn't raise it.
 4. **Explanations**: rule evidence first; if a flag fires without a rule hit, the model scores each sentence and quotes the most suspicious one.
+5. **In-browser demo**: the Hugging Face Space is static. A compact TF-IDF model and the same rules are exported to JSON and run in JavaScript (`web/`), matching sklearn to 1e-4, so nothing you paste leaves your browser.
 
 ## The dataset: GhostJobs-IN (created for this project)
 
@@ -73,7 +74,7 @@ Lightweight baseline (CPU, trained in 30 s), from `train_baseline.py`:
 | TF-IDF + LogReg | 0.636 | 0.932 | 0.0% / 21.4% |
 | TF-IDF + rules (hybrid) | **0.868** | 0.932 | 0.4% / 21.4% |
 
-The bag-of-words model collapses on unseen wording (ghost F1 0.48, inflated 0.43): it memorises phrases instead of understanding them. That is the reason for fine-tuning a transformer. **Fine-tuned MuRIL results** (template-disjoint test, gold set, and scam detection on held-out real EMSCAD posts) are on the [model card](https://huggingface.co/HF_USER/ghost-job-detector).
+The bag-of-words model collapses on unseen wording (ghost F1 0.48, inflated 0.43): it memorises phrases instead of understanding them. That is the reason for fine-tuning a transformer. **Fine-tuned MuRIL results** (template-disjoint test, gold set, and scam detection on held-out real EMSCAD posts) are on the [model card](https://huggingface.co/sanjana04/ghost-job-detector).
 
 Honest caveats: the rules and the gold set were written by the same person, so rule scores on gold are optimistic; synthetic posts are cleaner than real ones; a flag is a reason to verify, not proof of fraud.
 
@@ -84,7 +85,8 @@ pip install -r requirements.txt
 python data/build_dataset.py && python data/gold_handwritten.py   # dataset
 python train_baseline.py                                          # TF-IDF model + baseline metrics
 python train_transformer.py --emscad fake_job_postings.csv        # fine-tune (GPU recommended)
-python app.py                                                     # Gradio demo on :7860
+python app.py                                                     # Gradio demo on :7860 (full Python detector)
+python export_web_model.py && (cd web && python -m http.server)    # in-browser demo on :8000
 python publish_hf.py --model-dir models/ghostjob-transformer       # release to the Hub (needs HF_TOKEN)
 ```
 

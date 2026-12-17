@@ -50,6 +50,18 @@ class HFBackend:
         return [dict(zip(self.labels, row)) for row in p]
 
 
+class EnsembleBackend:
+    """Average of several backends (the shipped model: fine-tuned transformer + TF-IDF)."""
+
+    def __init__(self, *backends):
+        self.backends = backends
+        self.name = " + ".join(b.name for b in backends)
+
+    def predict(self, texts):
+        outs = [b.predict(texts) for b in self.backends]
+        return [{l: sum(o[i][l] for o in outs) / len(outs) for l in LABELS} for i in range(len(texts))]
+
+
 @dataclass
 class Finding:
     label: str
@@ -103,7 +115,9 @@ class GhostJobDetector:
             findings.append(Finding(l, TITLES[l], probs[l], ev[:3], ADVICE[l]))
         # risk: weighted noisy-OR (scam is worst)
         w = {"scam": 1.0, "harvesting": 0.85, "ghost": 0.7, "inflated": 0.5}
-        risk = 1 - math.prod(1 - w[l] * probs[l] for l in LABELS)
+        # soft threshold: probabilities below 0.25 add nothing, above 0.75 count fully
+        soft = {l: min(1.0, max(0.0, (probs[l] - 0.25) / 0.5)) for l in LABELS}
+        risk = 1 - math.prod(1 - w[l] * soft[l] for l in LABELS)
         risk = int(round(100 * risk))
         danger = any(f.label in ("scam", "harvesting") for f in findings)
         if risk >= 70 and danger:

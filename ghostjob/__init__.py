@@ -1,1 +1,1 @@
-from .detector import GhostJobDetector, SklearnBackend, HFBackend, LABELS  # noqa: F401
+from .detector import GhostJobDetector, SklearnBackend, HFBackend, EnsembleBackend, LABELS  # noqa: F401
