@@ -19,12 +19,12 @@ Job seekers in India lose money and months to **fake, ghost, data-harvesting and
 **Before running:** Settings → Accelerator **GPU T4**, Internet **on**; Add-ons → Secrets → `HF_TOKEN` (a Hugging Face *write* token). Add the inputs *ghostjobs-in* (this project's code + data) and *real-or-fake-fake-jobposting-prediction*.""")
 
 code("""import glob, os, shutil, subprocess, sys
-src = glob.glob('/kaggle/input/**/ghostjob/rules.py', recursive=True)
-if src:
-    root = os.path.dirname(os.path.dirname(src[0]))
-    shutil.copytree(root, '/kaggle/working/gjd', dirs_exist_ok=True)
-else:  # fall back to the public GitHub repo
-    subprocess.run(['git', 'clone', '-q', 'https://github.com/sanjana-singamsetty/ghost-job-detector', '/kaggle/working/gjd'], check=True)
+# latest code from GitHub; fall back to the attached ghostjobs-in dataset if there's no internet
+shutil.rmtree('/kaggle/working/gjd', ignore_errors=True)
+r = subprocess.run(['git', 'clone', '-q', '--depth', '1', 'https://github.com/sanjana-singamsetty/ghost-job-detector', '/kaggle/working/gjd'])
+if r.returncode != 0:
+    src = glob.glob('/kaggle/input/**/ghostjob/rules.py', recursive=True)
+    shutil.copytree(os.path.dirname(os.path.dirname(src[0])), '/kaggle/working/gjd', dirs_exist_ok=True)
 os.chdir('/kaggle/working/gjd'); sys.path.insert(0, '/kaggle/working/gjd')
 emscad = (glob.glob('/kaggle/input/**/fake_job_postings.csv', recursive=True) or [''])[0]
 print('code at', os.getcwd(), '| EMSCAD:', emscad or 'not attached (training on GhostJobs-IN only)')
